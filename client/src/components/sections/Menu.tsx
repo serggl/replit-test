@@ -1,15 +1,33 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { menuItems } from "@/data/menu";
+import { useQuery } from "@tanstack/react-query";
 import { useCart } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plus } from "lucide-react";
+import { Plus, Loader2 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
+
+type MenuItem = {
+  id: number;
+  name: string;
+  description: string;
+  price: string;
+  category: string;
+  image: string;
+};
 
 export function MenuSection() {
   const [category, setCategory] = useState("all");
   const { addItem } = useCart();
+
+  const { data: menuItems = [], isLoading } = useQuery<MenuItem[]>({
+    queryKey: ['menu'],
+    queryFn: async () => {
+      const res = await fetch('/api/menu');
+      if (!res.ok) throw new Error('Failed to fetch menu');
+      return res.json();
+    },
+  });
 
   const categories = [
     { id: "all", label: "All" },
@@ -23,13 +41,30 @@ export function MenuSection() {
     ? menuItems 
     : menuItems.filter(item => item.category === category);
 
-  const handleAddToCart = (item: typeof menuItems[0]) => {
-    addItem(item);
+  const handleAddToCart = (item: MenuItem) => {
+    addItem({
+      id: item.id.toString(),
+      name: item.name,
+      description: item.description,
+      price: parseFloat(item.price),
+      category: item.category as any,
+      image: item.image,
+    });
     toast({
       title: "Added to Cart",
       description: `${item.name} has been added to your order.`,
     });
   };
+
+  if (isLoading) {
+    return (
+      <section id="menu" className="py-24 bg-background relative overflow-hidden">
+        <div className="container mx-auto px-4 flex justify-center items-center min-h-[400px]">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section id="menu" className="py-24 bg-background relative overflow-hidden">
@@ -49,6 +84,7 @@ export function MenuSection() {
                 key={cat.id} 
                 value={cat.id}
                 className="rounded-full px-6 py-2.5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground transition-all duration-300 text-base"
+                data-testid={`filter-${cat.id}`}
               >
                 {cat.label}
               </TabsTrigger>
@@ -70,6 +106,7 @@ export function MenuSection() {
                 exit={{ opacity: 0, scale: 0.9 }}
                 transition={{ duration: 0.3 }}
                 className="bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all duration-300 group border border-border/50"
+                data-testid={`menu-item-${item.id}`}
               >
                 <div className="h-48 overflow-hidden relative">
                   <img 
@@ -82,8 +119,8 @@ export function MenuSection() {
                 
                 <div className="p-6">
                   <div className="flex justify-between items-start mb-2">
-                    <h3 className="font-heading font-bold text-xl text-foreground">{item.name}</h3>
-                    <span className="font-bold text-primary text-lg">${item.price.toFixed(2)}</span>
+                    <h3 className="font-heading font-bold text-xl text-foreground" data-testid={`item-name-${item.id}`}>{item.name}</h3>
+                    <span className="font-bold text-primary text-lg" data-testid={`item-price-${item.id}`}>${parseFloat(item.price).toFixed(2)}</span>
                   </div>
                   <p className="text-muted-foreground text-sm mb-6 line-clamp-2 h-10">
                     {item.description}
@@ -92,6 +129,7 @@ export function MenuSection() {
                   <Button 
                     className="w-full rounded-full bg-secondary hover:bg-secondary/90 text-secondary-foreground"
                     onClick={() => handleAddToCart(item)}
+                    data-testid={`button-add-${item.id}`}
                   >
                     <Plus className="w-4 h-4 mr-2" /> Add to Order
                   </Button>

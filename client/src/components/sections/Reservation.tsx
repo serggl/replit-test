@@ -3,6 +3,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Calendar as CalendarIcon, Clock, Users } from "lucide-react";
 import { format } from "date-fns";
+import { useMutation } from "@tanstack/react-query";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -47,12 +48,40 @@ export function ReservationSection() {
     },
   });
 
+  const createReservationMutation = useMutation({
+    mutationFn: async (data: z.infer<typeof formSchema>) => {
+      const res = await fetch('/api/reservations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: data.name,
+          email: data.email,
+          date: format(data.date, "PPP"),
+          time: data.time,
+          guests: data.guests,
+        }),
+      });
+      if (!res.ok) throw new Error('Failed to create reservation');
+      return res.json();
+    },
+    onSuccess: (_, variables) => {
+      toast({
+        title: "Reservation Confirmed",
+        description: `We've booked a table for ${variables.guests} guests on ${format(variables.date, "PPP")} at ${variables.time}.`,
+      });
+      form.reset();
+    },
+    onError: () => {
+      toast({
+        title: "Reservation Failed",
+        description: "There was an error booking your table. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
   function onSubmit(values: z.infer<typeof formSchema>) {
-    toast({
-      title: "Reservation Confirmed",
-      description: `We've booked a table for ${values.guests} guests on ${format(values.date, "PPP")} at ${values.time}.`,
-    });
-    form.reset();
+    createReservationMutation.mutate(values);
   }
 
   return (
@@ -100,7 +129,7 @@ export function ReservationSection() {
                       <FormItem>
                         <FormLabel>Name</FormLabel>
                         <FormControl>
-                          <Input placeholder="John Doe" {...field} />
+                          <Input placeholder="John Doe" {...field} data-testid="input-name" />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -113,7 +142,7 @@ export function ReservationSection() {
                       <FormItem>
                         <FormLabel>Email</FormLabel>
                         <FormControl>
-                          <Input placeholder="john@example.com" {...field} />
+                          <Input placeholder="john@example.com" {...field} data-testid="input-email" />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -137,6 +166,7 @@ export function ReservationSection() {
                                   "w-full pl-3 text-left font-normal",
                                   !field.value && "text-muted-foreground"
                                 )}
+                                data-testid="button-date"
                               >
                                 {field.value ? (
                                   format(field.value, "PPP")
@@ -172,7 +202,7 @@ export function ReservationSection() {
                         <FormLabel>Time</FormLabel>
                         <Select onValueChange={field.onChange} defaultValue={field.value}>
                           <FormControl>
-                            <SelectTrigger>
+                            <SelectTrigger data-testid="select-time">
                               <SelectValue placeholder="Select time" />
                             </SelectTrigger>
                           </FormControl>
@@ -203,7 +233,7 @@ export function ReservationSection() {
                       <FormLabel>Number of Guests</FormLabel>
                       <Select onValueChange={field.onChange} defaultValue={field.value}>
                         <FormControl>
-                          <SelectTrigger>
+                          <SelectTrigger data-testid="select-guests">
                             <SelectValue placeholder="Select guests" />
                           </SelectTrigger>
                         </FormControl>
@@ -223,8 +253,13 @@ export function ReservationSection() {
                   )}
                 />
 
-                <Button type="submit" className="w-full h-12 text-lg font-medium bg-primary hover:bg-primary/90 text-white mt-4">
-                  Confirm Reservation
+                <Button 
+                  type="submit" 
+                  className="w-full h-12 text-lg font-medium bg-primary hover:bg-primary/90 text-white mt-4"
+                  disabled={createReservationMutation.isPending}
+                  data-testid="button-confirm-reservation"
+                >
+                  {createReservationMutation.isPending ? "Confirming..." : "Confirm Reservation"}
                 </Button>
               </form>
             </Form>

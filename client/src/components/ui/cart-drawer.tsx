@@ -5,17 +5,45 @@ import { Separator } from "@/components/ui/separator";
 import { useCart } from "@/lib/store";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
+import { useMutation } from "@tanstack/react-query";
 
 export function CartDrawer() {
   const { items, isOpen, setIsOpen, removeItem, updateQuantity, total, clearCart } = useCart();
 
+  const createOrderMutation = useMutation({
+    mutationFn: async (orderData: { items: string; total: string; customerEmail?: string }) => {
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(orderData),
+      });
+      if (!res.ok) throw new Error('Failed to create order');
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Order Placed Successfully",
+        description: "Thank you for your order! We'll have it ready shortly.",
+      });
+      clearCart();
+      setIsOpen(false);
+    },
+    onError: () => {
+      toast({
+        title: "Order Failed",
+        description: "There was an error placing your order. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleCheckout = () => {
-    toast({
-      title: "Order Placed Successfully",
-      description: "Thank you for your order! We'll have it ready shortly.",
-    });
-    clearCart();
-    setIsOpen(false);
+    const orderData = {
+      items: JSON.stringify(items),
+      total: total().toFixed(2),
+      customerEmail: undefined,
+    };
+    createOrderMutation.mutate(orderData);
   };
 
   return (
@@ -35,6 +63,7 @@ export function CartDrawer() {
                   setIsOpen(false);
                   document.getElementById('menu')?.scrollIntoView({ behavior: 'smooth' });
                 }}
+                data-testid="button-browse-menu"
               >
                 Browse Menu
               </Button>
@@ -42,14 +71,14 @@ export function CartDrawer() {
           ) : (
             <div className="space-y-6">
               {items.map((item) => (
-                <div key={item.id} className="flex items-start space-x-4">
+                <div key={item.id} className="flex items-start space-x-4" data-testid={`cart-item-${item.id}`}>
                   <img 
                     src={item.image} 
                     alt={item.name} 
                     className="h-16 w-16 rounded-md object-cover bg-muted"
                   />
                   <div className="flex-1 space-y-1">
-                    <h4 className="font-medium font-heading text-foreground">{item.name}</h4>
+                    <h4 className="font-medium font-heading text-foreground" data-testid={`cart-item-name-${item.id}`}>{item.name}</h4>
                     <p className="text-sm text-muted-foreground">${item.price.toFixed(2)}</p>
                     
                     <div className="flex items-center gap-2 mt-2">
@@ -58,15 +87,17 @@ export function CartDrawer() {
                         size="icon"
                         className="h-6 w-6 rounded-full"
                         onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                        data-testid={`button-decrease-${item.id}`}
                       >
                         <Minus className="h-3 w-3" />
                       </Button>
-                      <span className="text-sm w-4 text-center">{item.quantity}</span>
+                      <span className="text-sm w-4 text-center" data-testid={`cart-quantity-${item.id}`}>{item.quantity}</span>
                       <Button
                         variant="outline"
                         size="icon"
                         className="h-6 w-6 rounded-full"
                         onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                        data-testid={`button-increase-${item.id}`}
                       >
                         <Plus className="h-3 w-3" />
                       </Button>
@@ -76,6 +107,7 @@ export function CartDrawer() {
                         size="icon"
                         className="h-6 w-6 text-destructive hover:text-destructive hover:bg-destructive/10"
                         onClick={() => removeItem(item.id)}
+                        data-testid={`button-remove-${item.id}`}
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
@@ -92,11 +124,16 @@ export function CartDrawer() {
             <Separator />
             <div className="flex justify-between text-lg font-medium">
               <span>Total</span>
-              <span>${total().toFixed(2)}</span>
+              <span data-testid="cart-total">${total().toFixed(2)}</span>
             </div>
             <SheetFooter>
-              <Button className="w-full bg-primary hover:bg-primary/90 text-white h-12 text-lg" onClick={handleCheckout}>
-                Checkout
+              <Button 
+                className="w-full bg-primary hover:bg-primary/90 text-white h-12 text-lg" 
+                onClick={handleCheckout}
+                disabled={createOrderMutation.isPending}
+                data-testid="button-checkout"
+              >
+                {createOrderMutation.isPending ? "Processing..." : "Checkout"}
               </Button>
             </SheetFooter>
           </div>
